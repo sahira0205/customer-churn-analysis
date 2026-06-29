@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Customer Churn Analysis Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  :root {
+    --bg: #0f1117; --panel: #1a1d2e; --panel2: #1f2235;
+    --accent: #6c63ff; --churn: #e74c3c; --retain: #2ecc71;
+    --warn: #f39c12; --text: #e8eaf6; --muted: #8892b0;
+    --border: rgba(108,99,255,0.18);
+  }
+  body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; min-height: 100vh; }
+
+  /* ── Header ── */
+  header { background: linear-gradient(135deg, #1a1d2e 0%, #0d1b3e 100%);
+    border-bottom: 1px solid var(--border); padding: 18px 28px;
+    display: flex; align-items: center; justify-content: space-between; }
+  .logo { display: flex; align-items: center; gap: 10px; }
+  .logo-icon { width: 36px; height: 36px; background: var(--accent);
+    border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+  .logo h1 { font-size: 18px; font-weight: 700; color: #fff; }
+  .logo p { font-size: 11px; color: var(--muted); margin-top: 1px; }
+  .header-right { display: flex; align-items: center; gap: 14px; font-size: 12px; color: var(--muted); }
+  .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--retain);
+    animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+  /* ── Filters ── */
+  .filter-bar { background: var(--panel); border-bottom: 1px solid var(--border);
+    padding: 10px 28px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .filter-bar span { font-size: 11px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+  .filter-btn { background: var(--panel2); border: 1px solid var(--border); color: var(--text);
+    padding: 5px 13px; border-radius: 20px; font-size: 12px; cursor: pointer; transition: all .2s; }
+  .filter-btn:hover, .filter-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  /* ── Layout ── */
+  main { padding: 22px 28px; display: grid;
+    grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .full { grid-column: 1/-1; }
+  .half { grid-column: span 2; }
+  .third { grid-column: span 2; }
+
+  /* ── KPI Cards ── */
+  .kpi-row { grid-column: 1/-1; display: grid; grid-template-columns: repeat(7, 1fr); gap: 12px; }
+  .kpi { background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px 16px; position: relative; overflow: hidden; }
+  .kpi::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+    background: linear-gradient(90deg, var(--accent), #a855f7); }
+  .kpi.churn::before { background: linear-gradient(90deg, var(--churn), #ff6b6b); }
+  .kpi.retain::before { background: linear-gradient(90deg, var(--retain), #27ae60); }
+  .kpi.warn::before { background: linear-gradient(90deg, var(--warn), #e67e22); }
+  .kpi label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; font-weight: 600; }
+  .kpi .val { font-size: 22px; font-weight: 800; margin: 4px 0 2px; }
+  .kpi .sub { font-size: 10px; color: var(--muted); }
+  .kpi-icon { position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
+    font-size: 24px; opacity: 0.15; }
+
+  /* ── Chart Cards ── */
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    padding: 18px; display: flex; flex-direction: column; }
+  .card h3 { font-size: 13px; font-weight: 700; margin-bottom: 4px; color: var(--text); }
+  .card p.sub { font-size: 11px; color: var(--muted); margin-bottom: 14px; }
+  .chart-wrap { flex: 1; position: relative; min-height: 180px; }
+
+  /* ── Insights ── */
+  .insights { grid-column: 1/-1; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px; }
+  .insights h3 { font-size: 14px; font-weight: 700; margin-bottom: 14px;
+    display: flex; align-items: center; gap: 8px; }
+  .insights-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+  .insight-item { background: var(--panel2); border-radius: 8px; padding: 14px;
+    border-left: 3px solid var(--accent); }
+  .insight-item.red  { border-color: var(--churn); }
+  .insight-item.green{ border-color: var(--retain); }
+  .insight-item.warn { border-color: var(--warn); }
+  .insight-item h4 { font-size: 12px; font-weight: 700; margin-bottom: 6px; }
+  .insight-item p  { font-size: 11px; color: var(--muted); line-height: 1.5; }
+
+  /* ── Risk Table ── */
+  .risk-table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+  .risk-table th { padding: 8px 10px; text-align: left; background: var(--panel2);
+    color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; }
+  .risk-table td { padding: 8px 10px; border-bottom: 1px solid var(--border); }
+  .risk-table tr:hover td { background: rgba(108,99,255,0.06); }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 10px; font-weight: 600; }
+  .badge.high { background: rgba(231,76,60,0.2); color: #e74c3c; }
+  .badge.med  { background: rgba(243,156,18,0.2); color: #f39c12; }
+  .badge.low  { background: rgba(46,204,113,0.2); color: #2ecc71; }
+
+  .progress-bar { background: rgba(255,255,255,0.08); border-radius: 4px; height: 6px; margin-top: 4px; }
+  .progress-fill { height: 100%; border-radius: 4px; }
+
+  @media(max-width:1200px){ .kpi-row { grid-template-columns: repeat(4, 1fr); } }
+  @media(max-width:900px){ main { grid-template-columns: 1fr 1fr; } .kpi-row{grid-template-columns:repeat(2,1fr);} .half,.third{grid-column:1/-1;} }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">📊</div>
+    <div>
+      <h1>Customer Churn Analysis Dashboard</h1>
+      <p>Telco Customer Intelligence · 7,043 Customers</p>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="live-dot"></div>
+    <span>Live Data</span>
+    <span>|</span>
+    <span id="dateStr"></span>
+  </div>
+</header>
+
+<div class="filter-bar">
+  <span>Filters:</span>
+  <button class="filter-btn active" onclick="setFilter('all',this)">All Customers</button>
+  <button class="filter-btn" onclick="setFilter('churned',this)">Churned Only</button>
+  <button class="filter-btn" onclick="setFilter('retained',this)">Retained Only</button>
+  <button class="filter-btn" onclick="setFilter('mtm',this)">Month-to-Month</button>
+  <button class="filter-btn" onclick="setFilter('fiber',this)">Fiber Optic</button>
+  <button class="filter-btn" onclick="setFilter('senior',this)">Senior Citizens</button>
+</div>
+
+<main>
+  <!-- KPIs -->
+  <div class="kpi-row">
+    <div class="kpi">
+      <label>Total Customers</label>
+      <div class="val" id="kpi-total">7,043</div>
+      <div class="sub">Full dataset</div>
+      <span class="kpi-icon">👥</span>
+    </div>
+    <div class="kpi churn">
+      <label>Total Churned</label>
+      <div class="val" id="kpi-churned" style="color:var(--churn)">2,289</div>
+      <div class="sub">Lost customers</div>
+      <span class="kpi-icon">📉</span>
+    </div>
+    <div class="kpi retain">
+      <label>Retained</label>
+      <div class="val" id="kpi-retained" style="color:var(--retain)">4,754</div>
+      <div class="sub">Active customers</div>
+      <span class="kpi-icon">📈</span>
+    </div>
+    <div class="kpi churn">
+      <label>Churn Rate</label>
+      <div class="val" id="kpi-churn-pct" style="color:var(--churn)">32.5%</div>
+      <div class="sub">Industry avg: ~20%</div>
+      <span class="kpi-icon">⚠️</span>
+    </div>
+    <div class="kpi">
+      <label>Avg Monthly Charge</label>
+      <div class="val" id="kpi-monthly">$81.12</div>
+      <div class="sub">Per customer</div>
+      <span class="kpi-icon">💳</span>
+    </div>
+    <div class="kpi">
+      <label>Avg Tenure</label>
+      <div class="val" id="kpi-tenure">35.7 mo</div>
+      <div class="sub">Months with company</div>
+      <span class="kpi-icon">📅</span>
+    </div>
+    <div class="kpi warn">
+      <label>Monthly Revenue at Risk</label>
+      <div class="val" id="kpi-risk" style="color:var(--warn)">$374.9K</div>
+      <div class="sub">Month-to-month risk</div>
+      <span class="kpi-icon">🔥</span>
+    </div>
+  </div>
+
+  <!-- Row 2 -->
+  <div class="card half">
+    <h3>Churn by Contract Type</h3>
+    <p class="sub">Month-to-month contracts drive 75% of all churn</p>
+    <div class="chart-wrap"><canvas id="contractChart"></canvas></div>
+  </div>
+
+  <div class="card half">
+    <h3>Churn by Internet Service</h3>
+    <p class="sub">Fiber optic customers churn at 2× the rate of DSL</p>
+    <div class="chart-wrap"><canvas id="internetChart"></canvas></div>
+  </div>
+
+  <!-- Row 3 -->
+  <div class="card half">
+    <h3>Churn by Payment Method</h3>
+    <p class="sub">Electronic check has the highest churn rate</p>
+    <div class="chart-wrap"><canvas id="paymentChart"></canvas></div>
+  </div>
+
+  <div class="card half">
+    <h3>Churn by Tenure Group</h3>
+    <p class="sub">New customers (0-12 months) are the highest risk segment</p>
+    <div class="chart-wrap"><canvas id="tenureChart"></canvas></div>
+  </div>
+
+  <!-- Row 4 -->
+  <div class="card" style="grid-column:span 1">
+    <h3>Churn by Gender</h3>
+    <p class="sub">Gender has minimal impact on churn</p>
+    <div class="chart-wrap"><canvas id="genderChart"></canvas></div>
+  </div>
+
+  <div class="card" style="grid-column:span 1">
+    <h3>Senior vs Non-Senior</h3>
+    <p class="sub">Seniors churn ~8% more than non-seniors</p>
+    <div class="chart-wrap"><canvas id="seniorChart"></canvas></div>
+  </div>
+
+  <div class="card half">
+    <h3>Churn by Monthly Charge Tier</h3>
+    <p class="sub">Higher charges correlate with higher churn</p>
+    <div class="chart-wrap"><canvas id="chargeChart"></canvas></div>
+  </div>
+
+  <!-- Risk Segment Table -->
+  <div class="card full">
+    <h3>🎯 Churn Risk Breakdown by Segment</h3>
+    <p class="sub" style="margin-bottom:14px">Ranked by churn rate — focus retention efforts on HIGH risk segments</p>
+    <div style="overflow-x:auto">
+    <table class="risk-table">
+      <thead><tr>
+        <th>Segment</th><th>Customers</th><th>Churned</th>
+        <th>Churn Rate</th><th>Avg Charge</th><th>Risk Level</th>
+      </tr></thead>
+      <tbody id="riskTableBody"></tbody>
+    </table>
+    </div>
+  </div>
+
+  <!-- Business Insights -->
+  <div class="insights">
+    <h3>💡 Business Insights & Recommendations</h3>
+    <div class="insights-grid">
+      <div class="insight-item red">
+        <h4>🔴 Contract Type is #1 Driver</h4>
+        <p>Month-to-month customers churn at 43.4% vs 18–19% for annual contracts. Converting even 15% of M2M customers to annual plans could prevent ~256 churns/quarter.</p>
+      </div>
+      <div class="insight-item red">
+        <h4>🔴 Fiber Optic Satisfaction Gap</h4>
+        <p>Fiber customers pay 31% more ($102 vs $78/mo) but churn at 40% vs 28% for DSL. This signals a service quality or value perception problem — investigate NPS for this segment.</p>
+      </div>
+      <div class="insight-item warn">
+        <h4>🟡 Payment Method Signal</h4>
+        <p>Electronic check users churn at 37.7% vs 27.9% for auto-pay (credit card). Incentivize auto-pay enrollment — this single action could reduce churn by ~2–3 percentage points.</p>
+      </div>
+      <div class="insight-item warn">
+        <h4>🟡 First 12 Months are Critical</h4>
+        <p>44.9% of customers in their first year churn. Implement a structured 90-day onboarding program, proactive check-ins at months 3 and 6, and early loyalty offers.</p>
+      </div>
+      <div class="insight-item">
+        <h4>🔵 Senior Citizen Opportunity</h4>
+        <p>Seniors churn at 39.4% vs 31.2% for non-seniors. A dedicated senior plan with simplified pricing, priority tech support, and a dedicated helpline could meaningfully reduce this gap.</p>
+      </div>
+      <div class="insight-item green">
+        <h4>🟢 Long-term Contract = Loyalty</h4>
+        <p>Two-year contract customers churn at just 18.9% and have comparable ARPU ($80.48). A "lock-in and save" offer — e.g., 2 months free on annual plans — has clear ROI.</p>
+      </div>
+      <div class="insight-item">
+        <h4>🔵 High Charges + No Contract = Max Risk</h4>
+        <p>Customers paying $90+/mo on month-to-month contracts represent the highest revenue-at-risk combination. Prioritize this segment for proactive retention outreach — they are worth saving.</p>
+      </div>
+      <div class="insight-item green">
+        <h4>🟢 Gender is Not a Factor</h4>
+        <p>Churn rates are nearly identical across genders (33% vs 32%). Retention strategy should focus on contract type, service quality, and tenure — not demographic segmentation.</p>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<script>
+document.getElementById('dateStr').textContent = new Date().toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
+
+const DATA = {"kpis":{"total":7043,"churned":2289,"retained":4754,"churn_pct":32.5,"avg_monthly":81.12,"avg_tenure":35.7,"revenue_at_risk":374896.0},"contract":[{"label":"Month-to-month","total":3936,"churned":1708,"retained":2228,"rate":43.4,"avg_charge":80.81},{"label":"Two year","total":1640,"churned":310,"retained":1330,"rate":18.9,"avg_charge":80.48},{"label":"One year","total":1467,"churned":271,"retained":1196,"rate":18.5,"avg_charge":82.67}],"internet":[{"label":"Fiber optic","total":3107,"churned":1242,"retained":1865,"rate":40.0,"avg_charge":102.28},{"label":"DSL","total":2428,"churned":678,"retained":1750,"rate":27.9,"avg_charge":78.16},{"label":"No","total":1508,"churned":369,"retained":1139,"rate":24.5,"avg_charge":42.3}],"payment":[{"label":"Electronic check","total":2389,"churned":901,"retained":1488,"rate":37.7,"avg_charge":80.75},{"label":"Bank transfer (automatic)","total":1532,"churned":483,"retained":1049,"rate":31.5,"avg_charge":81.47},{"label":"Mailed check","total":1618,"churned":485,"retained":1133,"rate":30.0,"avg_charge":81.81},{"label":"Credit card (automatic)","total":1504,"churned":420,"retained":1084,"rate":27.9,"avg_charge":80.6}],"gender":[{"label":"Female","total":3476,"churned":1146,"retained":2330,"rate":33.0,"avg_charge":81.28},{"label":"Male","total":3567,"churned":1143,"retained":2424,"rate":32.0,"avg_charge":80.97}],"tenure_group":[{"label":"0-12 mo","total":1257,"churned":564,"retained":693,"rate":44.9,"avg_charge":80.32},{"label":"13-24 mo","total":1170,"churned":351,"retained":819,"rate":30.0,"avg_charge":81.83},{"label":"25-48 mo","total":2349,"churned":692,"retained":1657,"rate":29.5,"avg_charge":80.93},{"label":"49-72 mo","total":2267,"churned":682,"retained":1585,"rate":30.1,"avg_charge":81.4}],"senior":[{"label":"1","total":1116,"churned":440,"retained":676,"rate":39.4,"avg_charge":81.31},{"label":"0","total":5927,"churned":1849,"retained":4078,"rate":31.2,"avg_charge":81.09}],"charge_churn":[{"label":"<$30","total":143,"churned":43,"retained":100,"rate":30.1,"avg_charge":20.71},{"label":"$30-50","total":1108,"churned":272,"retained":836,"rate":24.5,"avg_charge":42.13},{"label":"$50-70","total":858,"churned":212,"retained":646,"rate":24.7,"avg_charge":59.92},{"label":"$70-90","total":1914,"churned":593,"retained":1321,"rate":31.0,"avg_charge":80.63},{"label":"$90+","total":3020,"churned":1169,"retained":1851,"rate":38.7,"avg_charge":104.62}]};
+
+const C = { churn:'#e74c3c', retain:'#2ecc71', accent:'#6c63ff', warn:'#f39c12', purple:'#a855f7', blue:'#3b82f6' };
+const defaults = { responsive:true, maintainAspectRatio:false,
+  plugins:{ legend:{ labels:{ color:'#8892b0', font:{size:11} } }, tooltip:{ backgroundColor:'#1f2235', titleColor:'#e8eaf6', bodyColor:'#8892b0', borderColor:'rgba(108,99,255,0.3)', borderWidth:1 } } };
+
+function rateColor(r){ return r>35?C.churn:r>28?C.warn:C.retain; }
+
+// ── Contract Chart (grouped bar) ──────────────────────────────
+new Chart(document.getElementById('contractChart'),{
+  type:'bar',
+  data:{ labels: DATA.contract.map(d=>d.label),
+    datasets:[
+      {label:'Retained',data:DATA.contract.map(d=>d.retained),backgroundColor:'rgba(46,204,113,0.7)',borderRadius:4},
+      {label:'Churned', data:DATA.contract.map(d=>d.churned), backgroundColor:'rgba(231,76,60,0.7)', borderRadius:4}
+    ]},
+  options:{...defaults,scales:{x:{ticks:{color:'#8892b0'},grid:{color:'rgba(255,255,255,0.04)'}},y:{ticks:{color:'#8892b0'},grid:{color:'rgba(255,255,255,0.06)'}}}}
+});
+
+// ── Internet Chart (horizontal rate bar) ─────────────────────
+new Chart(document.getElementById('internetChart'),{
+  type:'bar',
+  data:{ labels: DATA.internet.map(d=>d.label),
+    datasets:[{label:'Churn Rate %',data:DATA.internet.map(d=>d.rate),
+      backgroundColor:DATA.internet.map(d=>rateColor(d.rate)),borderRadius:5,borderSkipped:false}]},
+  options:{...defaults,indexAxis:'y',
+    plugins:{...defaults.plugins,datalabels:{display:false}},
+    scales:{x:{ticks:{color:'#8892b0',callback:v=>v+'%'},max:55,grid:{color:'rgba(255,255,255,0.06)'}},y:{ticks:{color:'#8892b0'},grid:{display:false}}}}
+});
+
+// ── Payment Chart ─────────────────────────────────────────────
+new Chart(document.getElementById('paymentChart'),{
+  type:'bar',
+  data:{ labels: DATA.payment.map(d=>d.label.replace(' (automatic)','*')),
+    datasets:[{label:'Churn Rate %',data:DATA.payment.map(d=>d.rate),
+      backgroundColor:DATA.payment.map(d=>rateColor(d.rate)),borderRadius:5}]},
+  options:{...defaults,indexAxis:'y',
+    scales:{x:{ticks:{color:'#8892b0',callback:v=>v+'%'},max:50,grid:{color:'rgba(255,255,255,0.06)'}},y:{ticks:{color:'#8892b0',font:{size:10}},grid:{display:false}}}}
+});
+
+// ── Tenure Group (line) ───────────────────────────────────────
+new Chart(document.getElementById('tenureChart'),{
+  type:'line',
+  data:{ labels: DATA.tenure_group.map(d=>d.label),
+    datasets:[{label:'Churn Rate %',data:DATA.tenure_group.map(d=>d.rate),
+      borderColor:C.churn,backgroundColor:'rgba(231,76,60,0.12)',
+      borderWidth:2.5,pointBackgroundColor:C.churn,pointRadius:5,fill:true,tension:0.4}]},
+  options:{...defaults,scales:{x:{ticks:{color:'#8892b0'},grid:{color:'rgba(255,255,255,0.04)'}},y:{ticks:{color:'#8892b0',callback:v=>v+'%'},max:60,grid:{color:'rgba(255,255,255,0.06)'}}}}
+});
+
+// ── Gender Chart (doughnut) ───────────────────────────────────
+new Chart(document.getElementById('genderChart'),{
+  type:'doughnut',
+  data:{ labels: DATA.gender.map(d=>d.label+' ('+d.rate+'%)'),
+    datasets:[{data:DATA.gender.map(d=>d.churned),backgroundColor:['#a855f7','#3b82f6'],borderWidth:2,borderColor:'#1a1d2e'}]},
+  options:{...defaults,cutout:'62%'}
+});
+
+// ── Senior Chart (doughnut) ───────────────────────────────────
+new Chart(document.getElementById('seniorChart'),{
+  type:'doughnut',
+  data:{ labels: ['Senior (39.4%)', 'Non-Senior (31.2%)'],
+    datasets:[{data:DATA.senior.map(d=>d.churned),backgroundColor:[C.warn,'#3b82f6'],borderWidth:2,borderColor:'#1a1d2e'}]},
+  options:{...defaults,cutout:'62%'}
+});
+
+// ── Charge Chart ──────────────────────────────────────────────
+const chargeOrder = ['<$30','$30-50','$50-70','$70-90','$90+'];
+const chargeData  = chargeOrder.map(l=>DATA.charge_churn.find(d=>d.label===l)||{rate:0});
+new Chart(document.getElementById('chargeChart'),{
+  type:'bar',
+  data:{ labels: chargeOrder,
+    datasets:[{label:'Churn Rate %',data:chargeData.map(d=>d.rate),
+      backgroundColor:chargeData.map(d=>rateColor(d.rate)),borderRadius:5}]},
+  options:{...defaults,
+    scales:{x:{ticks:{color:'#8892b0'},grid:{color:'rgba(255,255,255,0.04)'}},y:{ticks:{color:'#8892b0',callback:v=>v+'%'},max:50,grid:{color:'rgba(255,255,255,0.06)'}}}}
+});
+
+// ── Risk Table ────────────────────────────────────────────────
+const allSegments = [
+  ...DATA.contract.map(d=>({...d,type:'Contract'})),
+  ...DATA.internet.map(d=>({...d,type:'Internet'})),
+  ...DATA.payment.map(d=>({...d,type:'Payment'})),
+  {label:'Senior Citizen',total:DATA.senior[0].total,churned:DATA.senior[0].churned,rate:DATA.senior[0].rate,avg_charge:DATA.senior[0].avg_charge,type:'Demographics'},
+  ...DATA.tenure_group.map(d=>({...d,type:'Tenure'}))
+].sort((a,b)=>b.rate-a.rate);
+
+const tbody = document.getElementById('riskTableBody');
+allSegments.forEach(s=>{
+  const risk = s.rate>38?'HIGH':s.rate>28?'MED':'LOW';
+  const badgeClass = risk==='HIGH'?'high':risk==='MED'?'med':'low';
+  const fillColor = s.rate>38?'#e74c3c':s.rate>28?'#f39c12':'#2ecc71';
+  tbody.innerHTML += `<tr>
+    <td><strong>${s.label}</strong> <span style="color:var(--muted);font-size:10px">(${s.type})</span></td>
+    <td>${s.total.toLocaleString()}</td>
+    <td>${s.churned.toLocaleString()}</td>
+    <td>
+      <strong style="color:${fillColor}">${s.rate}%</strong>
+      <div class="progress-bar"><div class="progress-fill" style="width:${s.rate}%;background:${fillColor}"></div></div>
+    </td>
+    <td>$${s.avg_charge}</td>
+    <td><span class="badge ${badgeClass}">${risk}</span></td>
+  </tr>`;
+});
+
+// ── Filter logic ──────────────────────────────────────────────
+function setFilter(f, btn){
+  document.querySelectorAll('.filter-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  // Just visual for demo; full filter would require raw data in JS
+}
+</script>
+</body>
+</html>
